@@ -17,38 +17,15 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using ConfidentVoteAPI.Authentication;
 using AppUserAuthenticaiton;
+using Microsoft.Extensions.Caching.Memory;
 
 var builder = WebApplication.CreateBuilder(args);
 // get the connection string define in user-secret
 var connectionString =
     builder.Configuration.GetConnectionString("PsqlDatabase");
-// Add services to the container.
-
-builder.Services.Configure<IdentityOptions>(options =>
-{
-    options.User.RequireUniqueEmail = true;
-    options.Password.RequiredLength = 8;
-    options.Password.RequireDigit = true;
-    options.Password.RequireLowercase = true;
-    options.Password.RequireUppercase = true;
-    options.Password.RequireNonAlphanumeric = true;
-});
-// manages login redirection
-builder.Services.ConfigureApplicationCookie( options =>
-{
-    options.Events.OnRedirectToLogin =  httpContext => {
-        if(httpContext.Request.Path.StartsWithSegments("/auth") && 
-            httpContext.Response.StatusCode == StatusCodes.Status200OK)
-        {
-            // make unauthorized response
-            httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return Task.CompletedTask;
-        }
-        // default behavior
-        httpContext.Response.Redirect(httpContext.RedirectUri);
-        return Task.CompletedTask;
-    };
-});
+/* ############ Add services to the container. ########*/
+// caching service
+builder.Services.AddMemoryCache();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
@@ -59,16 +36,22 @@ builder.Services.AddDbContext<ConfidentVotesDbContext>();
 // identity service
 builder.Services.AddIdentityCore<AppUser>(options =>
    {
-    options.SignIn.RequireConfirmedEmail = false  ;
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.SignIn.RequireConfirmedEmail = true  ;
    }     
 )
 .AddRoles<AppRole>()
 .AddSignInManager()
 .AddEntityFrameworkStores<ConfidentVotesDbContext>()
-.AddDefaultTokenProviders();
+.AddDefaultTokenProviders(); // Required to generate email confirmation tokens
 
 // authentitication services
-// jwt and google
+// jwt bearer as default scheme
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -87,19 +70,14 @@ builder.Services.AddAuthentication(options =>
         Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]!)),
         RoleClaimType = "role"
     };
-}).AddCookie("ExternalCookie")
-.AddGoogle(options =>
-{
-    options.SignInScheme = "ExternalCookie";
-    options.ClientId = builder.Configuration["Authentication:Google:ClientId"]!;
-    options.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"]!;
 });
+
 
 // authorization services
 builder.Services.AddAuthorizationBuilder()
                 .AddPolicy("Admin", policy => policy.RequireRole("Admin"))
                 .AddPolicy("Manager", policy => policy.RequireRole("Manager"))
-                .AddPolicy("ElectionInitiator", policy => policy.RequireClaim("HasElection","yes"));
+                .AddPolicy("ElectionInitiator", policy => policy.RequireClaim("ElectionInitiator",""));
 // exception services
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -124,6 +102,13 @@ builder.Services.AddScoped<IOptionsHandler, OptionsHandler>();
 builder.Services.AddScoped<IElectionsHandler, ElectionsHandler>();
 builder.Services.AddScoped<IVotersHandler, VotersHandler>();
 builder.Services.AddSingleton<IJwtTokensHandler, JwtTokensHandler>();
+builder.Services.AddOptions<EmailSettings>()
+    .Bind(builder.Configuration.GetSection("Email"))
+    .Validate(s => !string.IsNullOrWhiteSpace(s.SmtpHost), "Email:SmtpHost is required.")
+    .Validate(s => s.SmtpPort > 0, "Email:SmtpPort must be a valid port.")
+    .ValidateOnStart();
+
+builder.Services.AddTransient<IAppEmailSender, SmtpEmailSender>();
 
 // logging configuration
 Log.Logger = new LoggerConfiguration()
@@ -132,7 +117,7 @@ Log.Logger = new LoggerConfiguration()
         .CreateLogger();
 builder.Host.UseSerilog();
 var app = builder.Build();
-//var rolemanager = app.Services.GetService<RoleManager<AppRole>>();
+app.UseHttpsRedirection();
 app.UseExceptionHandler();
 // custom middleware
 if (!ArgsParser.IsTestWithSwaggerUI(args))
