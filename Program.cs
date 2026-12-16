@@ -18,6 +18,7 @@ using System.Text;
 using ConfidentVoteAPI.Authentication;
 using AppUserAuthenticaiton;
 using Microsoft.Extensions.Caching.Memory;
+using ConfidentVoteAPI.CommonServices;
 
 var builder = WebApplication.CreateBuilder(args);
 // get the connection string define in user-secret
