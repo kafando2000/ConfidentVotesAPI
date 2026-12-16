@@ -13,7 +13,11 @@ namespace AppUserAuthenticaiton{
     {
         public record GoogleLoginRequest(string IdToken);
 
-        // authentiction 
+        /// <summary>
+        /// authentication endpoints :
+        ///
+        /// </summary>
+        /// <param name="app"></param>
         public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
         {
             var group = app.MapGroup("/auth");
@@ -33,14 +37,7 @@ namespace AppUserAuthenticaiton{
                     FirstName = req.FirstName,
                     LastName = req.LastName
                 };
-                // create user 
-                var result = await userManager.CreateAsync(user, req.Password);
-
-                if(!result.Succeeded)
-                {
-                    return Results.ValidationProblem(result.Errors.ToDictionary(e => e.Code, e => new[] { e.Description }));
-                }
-                await userManager.AddToRoleAsync(user, "User");
+               
                 var rawToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
                 var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
 
@@ -51,7 +48,15 @@ namespace AppUserAuthenticaiton{
                                                     user.Email,
                                                     "Confirm your email",
                                                     $"Please confirm your account by clicking <a href='{confirmUrl}'>here</a>."
-                                                );
+                 
+                                               );
+                // create user  
+                var result = await userManager.CreateAsync(user, req.Password);
+                if(!result.Succeeded)
+                {
+                    return Results.ValidationProblem(result.Errors.ToDictionary(e => e.Code, e => new[] { e.Description }));
+                }
+                await userManager.AddToRoleAsync(user, "User");
                 return Results.Ok(new
                 {
                     Message = "Registration successful. Please check your email to confirm your account.",
@@ -95,6 +100,7 @@ namespace AppUserAuthenticaiton{
                 UserManager<AppUser> userManager, 
                 RoleManager<AppRole> roleManager) =>
             {
+
                 var user = new AppUser
                 {
                     UserName = req.UserName,
