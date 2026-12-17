@@ -57,6 +57,12 @@ namespace ConfidentVotesAPI.Models
 
         [MaxLength(100)]
         [Required]
+        [RegularExpression(
+                @"^[a-zA-Z0-9](?:[a-zA-Z0-9._]{1,18}[a-zA-Z0-9])$",
+                ErrorMessage = @"user name must contain only letter, number, dots and underscore,
+                must start and end with letter or number
+                 "
+        )]
         public  string UserName {get; set;} = string.Empty;
 
         [Required(ErrorMessage = "Password is required.")]

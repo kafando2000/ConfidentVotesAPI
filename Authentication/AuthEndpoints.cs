@@ -27,7 +27,8 @@ namespace AppUserAuthenticaiton{
             // email confirmation 
             group.MapGet("/confirm-email", UserConfirm.VerifyUserAsync);
             // admin registration
-            group.MapPost("/register-admin", AppUserRegister.RegisterAdminAsync);
+            group.MapPost("/register-privileged-user", AppUserRegister.RegisterPrivilegedUserAsync)
+            .RequireAuthorization(policyNames: ["Admin"]);
             // login with  email or username, and password 
             group.MapPost("/login", AppUserLogIn.LoginWithEmailOrUsernameAsync);
             // login with google

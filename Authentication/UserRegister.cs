@@ -17,11 +17,10 @@ namespace ConfidentVoteAPI.Authentication
     static public class AppUserRegister
     {
         /// <summary>
-        /// register normal user
+        /// register  user with minimal role
         /// </summary>
-        /// <param name="req"></param>
-        /// <param name="userManager"></param>
-        /// <param name="roleManager"></param>
+        /// <param name="req">user Register Request</param>
+        /// <param name="userManager">Asp.Net Core Identity User manager</param>
         /// <param name="emailSender"></param>
         /// <returns></returns>
         public static async Task<IResult> RegisterAsync (
@@ -36,20 +35,15 @@ namespace ConfidentVoteAPI.Authentication
                 FirstName = req.FirstName,
                 LastName = req.LastName
             };
-            
             var rawToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
             var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-
             // hard coded url
             var confirmUrl = $"https://localhost:7032/auth/confirm-email?userId={user.Id.ToString()}&token={encodedToken}";
             string message = @$"Great pleasure to have you with us.
             Please verify your account by clicking <a href='{confirmUrl}'>here</a>.";
-            await emailSender.SendEmailAsync(
-                                                user.Email,
-                                                "Confirm your email",
-                                                message
-                
-                                            );
+            await emailSender.SendEmailAsync(user.Email,
+                                            "Confirm your email",
+                                            message);
             // create user  
             var result = await userManager.CreateAsync(user, req.Password);
             if(!result.Succeeded)
@@ -62,11 +56,16 @@ namespace ConfidentVoteAPI.Authentication
                 Message = "Registration successful. Please check your email to confirm your account.",
             });
         }
-        public static async Task<IResult> RegisterAdminAsync (
+        /// <summary>
+        /// register  user with privileged roles
+        /// </summary>
+        /// <param name="req"></param>
+        /// <param name="userManager">Asp.Net Core Identity User manager</param>
+        /// <returns></returns>
+        public static async Task<IResult> RegisterPrivilegedUserAsync (
             [FromBody] RegisterRequest req,
             UserManager<AppUser> userManager)
         {
-
                 var user = new AppUser
                 {
                     UserName = req.UserName,
