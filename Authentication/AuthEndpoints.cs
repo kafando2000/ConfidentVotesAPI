@@ -34,7 +34,8 @@ namespace AppUserAuthenticaiton{
             // login with google
             group.MapPost("/google-login", AppUserLogIn.LoginWithGoogleAsync);
             // update password for logged-in users
-            group.MapPost("/update-password", AppUserPasswordUpdate.UpdateAsync);
+            group.MapPost("/update-password", AppUserPasswordUpdate.UpdateAsync)
+            .RequireAuthorization();
         }
     }
 }
