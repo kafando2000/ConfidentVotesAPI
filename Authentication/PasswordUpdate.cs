@@ -1,5 +1,6 @@
 
 
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using ConfidentVoteAPI.Authentication;
@@ -18,19 +19,40 @@ namespace ConfidentVoteAPI.Authentication
     static public class AppUserPasswordUpdate
     {
         /// <summary>
-        /// update the user password
+        /// update the user password asynchronously
         /// </summary>
         /// <param name="userIdentity"></param>
         /// <param name="req"></param>
         /// <param name="userManager"></param>
-        /// <returns></returns>
+        /// <returns>Task containing the async operation of updating the password, that will return Iresult, Accepted Result if changed
+        /// successfully otherwise bad request Result</returns>
         public static async Task<IResult> UpdateAsync (
             ClaimsPrincipal userIdentity,
             [FromBody] PasswordUpdateRequestDto req,
             UserManager<AppUser> userManager
             )
         {
-            var userEmail = userIdentity.FindFirstValue("email");
+            var userEmail = userIdentity.FindFirstValue(JwtRegisteredClaimNames.Email);
+            if(userEmail != req.Email)
+            {
+                return Results.BadRequest($@"
+                {userIdentity.FindFirstValue(JwtRegisteredClaimNames.Sub)},
+                You are not authorized to change the password 
+                or maybe the entered password has an error.");
+            }
+            // find the user
+            var user = await userManager.FindByEmailAsync(userEmail);
+            if(user == null)
+            {
+                return Results.BadRequest("Something unexpected happened. Please, try again.");
+            }
+            // change the password
+            var result = await userManager.ChangePasswordAsync(user, req.HoldPassword, req.NewPassword);
+            if(!result.Succeeded){
+                 return Results.BadRequest("Wrong Hold password was given. Please, try again.");
+            }
+            return Results.Accepted("password changed successfully.");
+
         }
   }
 }
