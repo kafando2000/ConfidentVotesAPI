@@ -33,6 +33,7 @@ namespace AppUserAuthenticaiton{
             group.MapPost("/login", AppUserLogIn.LoginWithEmailOrUsernameAsync);
             // login with google
             group.MapPost("/google-login", AppUserLogIn.LoginWithGoogleAsync);
+             group.MapPost("/update-password", AppUserPasswordUpdate.UpdateAsync);
         }
     }
 }

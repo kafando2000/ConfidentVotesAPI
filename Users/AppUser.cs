@@ -43,7 +43,7 @@ namespace ConfidentVotesAPI.Models
         public ICollection<ElectionResponseDto> InitiatedElections { get; set; } = new HashSet<ElectionResponseDto>();
         public ICollection<VoterResponseDto> RelatedVoters { get; set;} = new HashSet<VoterResponseDto>();
     }
-     public class RegisterRequest
+     public class RegisterRequestDto
     {   
         [MaxLength(100)]
         public   string FirstName {get; set;} = string.Empty;
@@ -79,7 +79,7 @@ namespace ConfidentVotesAPI.Models
         [DataType(DataType.Password)]
         public  string PasswordConfirm {get; set;} = string.Empty;
     }
-     public class LoginRequest
+     public class LoginRequestDto
     {   
         [Required]
         public required string Login {get; set;}
@@ -87,6 +87,26 @@ namespace ConfidentVotesAPI.Models
         [StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters long.")]
         [DataType(DataType.Password)]
         public   string Password {get; set;} = string.Empty;
+
+    }
+
+     public class PasswordUpdateRequestDto
+    {   
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Invalid email format.")]
+        /// email of the user asking for password update
+        public  string Email {get; set;} = string.Empty;
+
+        [Required(ErrorMessage = "Hold Password is required.")]
+        [StringLength(100, MinimumLength = 8, ErrorMessage = "Hold Password must be at least 8 characters long.")]
+        [DataType(DataType.Password)]
+        /// the hold password
+        public   string HoldPassword {get; set;} = string.Empty;
+        [Required(ErrorMessage = "New Password is required.")]
+        [StringLength(100, MinimumLength = 8, ErrorMessage = "New Password must be at least 8 characters long.")]
+        [DataType(DataType.Password)]
+        // the new password
+        public   string NewPassword {get; set;} = string.Empty;
 
     }
 }

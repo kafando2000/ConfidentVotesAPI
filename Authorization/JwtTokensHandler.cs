@@ -12,7 +12,7 @@ namespace ConfidentVoteAPI.Authentication
 {
    public interface IJwtTokensHandler
     {
-        public  string GenerateBearerJwt(string email, string UserId, List<string> roles, 
+        public  string GenerateBearerJwt(string email, string username, string UserId, List<string> roles, 
                          DateTime expirationDate,
                         string secretKey, string jwtIssuer = "builderIssuser", 
                         string JwtAudience = "builderAudience"
@@ -20,7 +20,7 @@ namespace ConfidentVoteAPI.Authentication
     }
    public class JwtTokensHandler : IJwtTokensHandler
     {
-         public  string GenerateBearerJwt(string username, string UserId, List<string> roles, 
+         public  string GenerateBearerJwt(string email, string username, string UserId, List<string> roles, 
                          DateTime expirationDate,
                         string secretKey, string jwtIssuer = "builderIssuser", 
                         string JwtAudience = "builderAudience"
@@ -31,8 +31,9 @@ namespace ConfidentVoteAPI.Authentication
 
             var claims = new List<Claim>
              {
-                new Claim(JwtRegisteredClaimNames.Sub, UserId),
-                new Claim(JwtRegisteredClaimNames.Jti, username),
+                new Claim(JwtRegisteredClaimNames.Sub, username),
+                new Claim(JwtRegisteredClaimNames.Jti, UserId),
+                new Claim(ClaimTypes.Email, email),
              };
             foreach ( var role in roles)
             {
