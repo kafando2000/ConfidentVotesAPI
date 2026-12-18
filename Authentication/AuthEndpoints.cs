@@ -34,8 +34,15 @@ namespace AppUserAuthenticaiton{
             // login with google
             group.MapPost("/google-login", AppUserLogIn.LoginWithGoogleAsync);
             // update password for logged-in users
-            group.MapPost("/update-password", AppUserPasswordUpdate.UpdateAsync)
+            group.MapPost("/update-know-password", AppUserPasswordUpdate.UpdateAsync)
             .RequireAuthorization();
+            
+            // recieve otp to confirm email
+            group.MapPost("/forgotten-password/confirm-email", AppUserPasswordForgotten.RecieveOtpForPasswordReset);
+            // receive password reset token by confirming valid otp
+            group.MapPost("/forgotten-password/resettoken", AppUserPasswordForgotten.GeneratePasswordResetToken);
+            // update forgotten password with new password
+            group.MapPost("/update-forgotten/update", AppUserPasswordForgotten.SetPassword);
         }
     }
 }
