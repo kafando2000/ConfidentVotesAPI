@@ -12,7 +12,7 @@ namespace ConfidentVotesAPI.Controllers
     [ApiController]
 
     //[Route("confidentvotesapi/[controller]")]
-    [Route("confidentvotes/api/voters")]
+    [Route("confidential-votes/api/elections/{ElectionId:Guid}/voters")]
     // the class must be public
     public class VotersController : ControllerBase
     {   

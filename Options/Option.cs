@@ -1,16 +1,20 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
+using ConfidentVotesAPI.DataValidation;
 
 namespace ConfidentVotesAPI.Models
 {
     public class Option
     {   
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
         public Guid Id {get; set;} = Guid.CreateVersion7();
         [Required]
         [MaxLength(200)]
         [MinLength(2)]
         public string  Title {get; set;} = string.Empty;
-        [DeniedValues("00000000-0000-0000-0000-000000000000", ErrorMessage = "ElectionId cannot be empty.")]
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
         public Guid ElectionId  {get; set;} = Guid.Empty;
         public Election Election {get; set;} = null!;
         public ICollection<Vote> Votes {get;} = new HashSet<Vote>();
@@ -31,7 +35,8 @@ namespace ConfidentVotesAPI.Models
         [MaxLength(200)]
         [MinLength(2)]
         public  string  Title {get; set;} = string.Empty;
-        [DeniedValues("00000000-0000-0000-0000-000000000000", ErrorMessage = "ElectionId cannot be empty.")]
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
         public  Guid ElectionId  {get; set;} = Guid.Empty;
         public Option ToOption()
         {
@@ -44,7 +49,11 @@ namespace ConfidentVotesAPI.Models
     }
     public class OptionResponseDto
     {   
-        public Guid Id {get; set;}  = Guid.Empty;      
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
+        public Guid Id {get; set;}  = Guid.Empty; 
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]     
         public  Guid ElectionId  {get; set;} = Guid.Empty;
         public required string  Title {get; set;} = string.Empty;
         public ICollection<VoteResponseDto> Votes {get; set;} = new HashSet<VoteResponseDto>();

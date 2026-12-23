@@ -50,7 +50,6 @@ builder.Services.AddIdentityCore<AppUser>(options =>
 .AddSignInManager()
 .AddEntityFrameworkStores<ConfidentVotesDbContext>()
 .AddDefaultTokenProviders(); // Required to generate email confirmation tokens
-
 // authentitication services
 // jwt bearer as default scheme
 builder.Services.AddAuthentication(options =>

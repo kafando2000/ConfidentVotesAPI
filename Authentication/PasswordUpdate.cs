@@ -24,11 +24,12 @@ namespace ConfidentVoteAPI.Authentication
         /// <param name="userIdentity"></param>
         /// <param name="req"></param>
         /// <param name="userManager"></param>
-        /// <returns>Task containing the async operation of updating the password, that will return Iresult, Accepted Result if changed
+        /// <returns>Task containing the async operation of updating the password,
+        ///  that will return Iresult, Accepted Result if changed
         /// successfully otherwise bad request Result</returns>
         public static async Task<IResult> UpdateAsync (
-            ClaimsPrincipal userIdentity,
             [FromBody] PasswordUpdateRequestDto req,
+            ClaimsPrincipal userIdentity,
             UserManager<AppUser> userManager
             )
         {

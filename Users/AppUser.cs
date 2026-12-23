@@ -1,12 +1,16 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Numerics;
+using ConfidentVotesAPI.DataValidation;
 using Microsoft.AspNetCore.Identity;
 
 namespace ConfidentVotesAPI.Models
 {
     public class AppUser : IdentityUser<Guid>
     {
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
+        public override Guid Id { get => base.Id; set => base.Id = value; }
       
         [MaxLength(100)]
         public string? FirstName { get; set; }
@@ -16,7 +20,7 @@ namespace ConfidentVotesAPI.Models
 
         [MaxLength(2048)]
         public string? ProfilePictureUrl { get; set; }
-        public bool IsActive { get; set; } = false;
+        public bool IsActive { get; set; } = true;
         public DateTimeOffset CreatedOn { get; set; } = DateTimeOffset.UtcNow;
         public DateTimeOffset? LastLogIn { get; set; } 
         public ICollection<Election> InitiatedElections { get;} = new HashSet<Election>();
@@ -28,7 +32,9 @@ namespace ConfidentVotesAPI.Models
     }
     public class AppUserResponseDto
     {  
-        public Guid? Id{get; set;}
+        [Required]
+        [GuidV7Required(ErrorMessage = "guid is not valid")]
+        public Guid Id{get; set;}
         [MaxLength(100)]
         public string? FirstName { get; set; }
 
@@ -108,5 +114,49 @@ namespace ConfidentVotesAPI.Models
         // the new password
         public   string NewPassword {get; set;} = string.Empty;
 
+    }
+    public class EmailConfirmRequestDto
+    {    
+        // optCode    
+         [Required, StringLength(maximumLength: 6, MinimumLength = 6)] 
+         public string OtpCode { get; set; } = string.Empty;
+        // user email
+        [Required, EmailAddress] 
+        public string Email { get; set; } = string.Empty;
+    }
+
+    public class PasswordChangeRequestDto
+    {
+        [Required, EmailAddress] 
+        public string Email { get; set; } = string.Empty;
+        [Required(ErrorMessage = "New Password is required.")]
+        [StringLength(100, MinimumLength = 8, ErrorMessage = "New Password must be at least 8 characters long.")]
+        [DataType(DataType.Password)]
+        public   string HoldPassword {get; set;} = string.Empty;
+        [Required(ErrorMessage = "New Password is required.")]
+        [StringLength(100, MinimumLength = 8, ErrorMessage = "New Password must be at least 8 characters long.")]
+        [DataType(DataType.Password)]
+        // the new password
+        public   string NewPassword {get; set;} = string.Empty;
+        
+    }
+    public class ForgottenPasswordChangeDto
+    {
+        [Required, EmailAddress] 
+        public string Email { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Reset Token is required")]
+        public   string ResetToken {get; set;} = string.Empty;
+        [Required(ErrorMessage = "New Password is required.")]
+        [StringLength(100, MinimumLength = 8,
+         ErrorMessage = "New Password must be at least 8 characters long.")]
+        [DataType(DataType.Password)]
+        // the new password
+        public   string NewPassword {get; set;} = string.Empty;
+        
+    }
+    public class UserEmail
+    {
+        [Required, EmailAddress] 
+        public string Email { get; set; } = string.Empty;
     }
 }

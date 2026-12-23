@@ -14,6 +14,8 @@ namespace ConfidentVotesAPI{
         public  DbSet<Election> Elections {get; set;}
         public  DbSet<Option> Options {get; set;}
         public  DbSet<Voter> Voters {get; set;}
+        public DbSet<Question> Questions {get; set;}
+        public DbSet<Response> Responses {get; set;}
         private readonly string? _connectionString;
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
@@ -28,9 +30,10 @@ namespace ConfidentVotesAPI{
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.Entity<Vote>( entity =>
-            {   
-               // entity.Property(e => e.Id)
-                 //     .ValueGeneratedOnAdd();
+            { 
+                // enforce vote uniqueness in election
+               entity.HasIndex(e => new {e.OptionId, e.VoterId})
+                     .IsUnique();
             }
             );
             // AppUser <--> election  and AppUser <--> vote  relationships
@@ -42,7 +45,7 @@ namespace ConfidentVotesAPI{
                 entity
                     .HasMany(e => e.InitiatedElections)
                     .WithOne(e => e.Initiator);
-                entity // Or your custom ApplicationUser class
+                entity // enforce email unicity
                     .HasIndex(u => u.NormalizedEmail)
                     .IsUnique();
             }
@@ -57,6 +60,7 @@ namespace ConfidentVotesAPI{
                     .HasOne(e => e.Election)
                     .WithMany(e => e.Options);
                 entity
+                // enforce option title uniqueness in an election (election can't have same two or more titles )
                     .HasIndex(e => new{e.ElectionId, e.Title})
                     .IsUnique();
             }
@@ -67,12 +71,29 @@ namespace ConfidentVotesAPI{
                     .HasOne(e => e.Election)
                     .WithMany(e => e.Voters);
                 entity
+                // enforce voter uniqueness in an election
                     .HasIndex(e => new{e.AppUserId, e.ElectionId})
                     .IsUnique();
                 entity
                     .HasOne(e => e.Vote)
                     .WithOne(e => e.Voter)
                     .HasForeignKey<Vote>(e => e.VoterId);
+                entity
+                    .HasMany(e => e.Responses)
+                    .WithOne(e => e.Auther);
+            });
+            modelBuilder.Entity<Question>( entity =>
+            {
+                entity
+                    .HasOne(e => e.Election)
+                    .WithMany(e => e.Questions);
+                entity
+                // enforce question title uniqueness in an election
+                    .HasIndex(e => new{e.ElectionId, e.Title})
+                    .IsUnique();
+                entity
+                    .HasMany(e => e.Responses)
+                    .WithOne(e => e.Question);
             }
             );
         }

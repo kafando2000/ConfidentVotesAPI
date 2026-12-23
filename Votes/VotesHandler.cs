@@ -12,11 +12,11 @@ namespace ConfidentVotesAPI.Services
 {
     public interface IVotesHandler
     {   
-        public Task<HashSet<VoteResponseDto>> GetVotesAsync();
-        public Task<VoteResponseDto?> GetVoteByIdAsync(Guid id);
-        public  Task<VoteResponseDto?> addVoteAsync(VoteRequestDto Vote);
-        public  Task<bool> RemoveVoteAsync(Guid id);
-        public  Task<VoteResponseDto?> UpdateVoteAsync(Guid Id, VoteRequestDto Vote);
+        public Task<ServiceResult<HashSet<VoteResponseDto>>> GetVotesAsync();
+        public Task<ServiceResult<VoteResponseDto?>> GetVoteByIdAsync(Guid id);
+        public  Task<ServiceResult<VoteResponseDto?>> addVoteAsync(VoteRequestDto Vote);
+        public  Task<ServiceResult<bool>> RemoveVoteAsync(Guid id);
+        public  Task<ServiceResult<VoteResponseDto?>> UpdateVoteAsync(Guid Id, VoteRequestDto Vote);
         
     }
     public class VotesHandler : IVotesHandler
@@ -41,21 +41,48 @@ namespace ConfidentVotesAPI.Services
                                        .FirstOrDefaultAsync(p => p.Id == id);
             return vote?.ToResponse();
         }
-        public async Task<VoteResponseDto?> addVoteAsync(VoteRequestDto newVote)
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="newVote"></param>
+        /// <returns></returns>
+        public async Task<ServiceResult<VoteResponseDto?>> addVoteAsync(VoteRequestDto newVote)
         {   
+            Dictionary<string, string[]> errors = new();
             var relatedVoter = await _VotersHandler.GetVoterByIdAsync(newVote.VoterId);
             var relatedOption = await  _OptionsHandler.GetOptionByIdAsync(newVote.OptionId);
-            var existingVote = await _DbContext.Votes.FirstOrDefaultAsync(e => 
+            var existingVote = await _DbContext.Votes.AsNoTracking().FirstOrDefaultAsync(e => 
                                                                     e.VoterId == newVote.VoterId && 
+            
                                                                     e.OptionId == newVote.OptionId);
-            if(relatedVoter == null || relatedOption == null || existingVote != null )
+            if(existingVote != null)
             {
-                return null;
+                errors.Add("vote", ["Someone has already voted with theses data"]);
+                return ServiceResult<VoteResponseDto?>.Fail(CrudResult.Conflict, errors);
+            }                                                        
+            if(relatedVoter == null)
+            {
+                errors.Add("voter", ["given Id is not related to any voter."]);
             }
+            if(relatedOption == null)
+            {
+                errors.Add("option", ["given Id is not related to any option."]);
+            }
+            if(errors.Count > 0)
+            {
+                return ServiceResult<VoteResponseDto?>.Fail(CrudResult.Bad, errors);
+            }
+            // if difference between voter election and option election
+            if(relatedVoter?.ElectionId != relatedOption?.ElectionId)
+            {
+                errors.Add("voter", ["you are not allowed to vote in this election"]);
+                return ServiceResult<VoteResponseDto?>.Fail(CrudResult.NotAllowed, errors);
+            }
+    
             var dbVote = newVote.ToVote();
            _DbContext.Add(dbVote);
            await _DbContext.SaveChangesAsync();
-           return dbVote.ToResponse();
+           return ServiceResult<VoteResponseDto?>.Ok(dbVote.ToResponse());
         }
         // error handling hear : specific error handling
         public async Task<bool> RemoveVoteAsync(Guid id)
@@ -89,10 +116,11 @@ namespace ConfidentVotesAPI.Services
             await _DbContext.SaveChangesAsync();
             return trackedVote.ToResponse();
         }
-        public async Task<HashSet<VoteResponseDto>> GetVotesAsync()
+        public async Task<ServiceResult<HashSet<VoteResponseDto>>> GetVotesAsync()
         {
-            return await _DbContext.Votes.Select(ev => ev.ToResponse()).ToHashSetAsync();
+            return ServiceResult<HashSet<VoteResponseDto>>
+            .Ok(await _DbContext.Votes.Select(ev => ev.ToResponse()).ToHashSetAsync());
         }
 
     }
-}
+} 

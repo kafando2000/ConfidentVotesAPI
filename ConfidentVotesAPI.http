@@ -9,16 +9,31 @@ POST {{ConfidentVotesAPI_HostAddress}}/auth/register
 Content-Type: application/json
 
 {
-    "email": "wstta.all@gmail.com",
-    "user_name": "wstta",
+    "email": "thomass.kaf20@gmail.com",
+    "user_name": "thomas123",
     "password": "2678@&oijGui4"
+}
+###
+POST {{ConfidentVotesAPI_HostAddress}}/auth/confirm-email
+Content-Type: application/json
+
+{
+    "email": "thomass.kaf20@gmail.com",
+    "otp_code": "078793"
+}
+###
+POST {{ConfidentVotesAPI_HostAddress}}/auth/forgotten-password/confirm-email
+Content-Type: application/json
+
+{
+    "email": "thomass.kaf20@gmail.com"
 }
 ###
 POST {{ConfidentVotesAPI_HostAddress}}/auth/login
 Content-Type: application/json
 
 {
-    "login": "wstta",
+    "login": "thomas123",
     "password": "2678@&oijGui4"
 }
 ###
@@ -49,7 +64,7 @@ API-SIGNATURE: CONFIDENT_API_kaf@#fam
 ###
 GET {{ConfidentVotesAPI_HostAddress}}/confidentvotes/api/votes
 Content-Type: application/json
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMWEyMjI0MS1hZGMyLTdjNGItOGUwMC0yYmZmNjhkOGVkZWIiLCJqdGkiOiJrYWZ0aG9tMiIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IkFkbWluIiwiZXhwIjoxNzk1ODkxMTE5LCJpc3MiOiIvbWUiLCJhdWQiOiJ3ZSJ9.bALezBBb6msRmcVMorUeQlNemIFsvRYb1RXLm0ruDQ8
+Authorization: Bearer 
 
 {
     "id": 1,
