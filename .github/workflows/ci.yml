@@ -13,7 +13,7 @@ jobs:
     runs-on : ubuntu-latest
     steps:
       - name: user
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: print
         run: echo "bonjour"
       - name: install dotnet sdk
