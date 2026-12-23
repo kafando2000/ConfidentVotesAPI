@@ -1,0 +1,24 @@
+name: ConfidentVotes test
+on:
+  push: 
+    branches:
+      - confident-votes-tests
+  pull_request:
+    branches:
+      - confident-votes-tests
+  workflow_dispatch:
+# a workflow is composed of multiple jobs that can run sequential or in parallel
+jobs:
+  build-infra:
+    runs-on : ubuntu-latest
+    steps:
+      - name: user
+        uses: actions/checkout@v4
+      - name: print
+        run: echo "bonjour"
+      - name: install dotnet sdk
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+

@@ -24,7 +24,7 @@ namespace ConfidentVoteAPI.Authentication
         /// <param name="emailSender"></param>
         /// <returns></returns>
         public static async Task<IResult> RegisterAsync (
-            [FromBody] RegisterRequest req,
+            [FromBody] RegisterRequestDto req,
             UserManager<AppUser> userManager,
             IAppEmailSender emailSender)
         {
@@ -35,15 +35,10 @@ namespace ConfidentVoteAPI.Authentication
                 FirstName = req.FirstName,
                 LastName = req.LastName
             };
-            var rawToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
-            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-            // hard coded url
-            var confirmUrl = $"https://localhost:7032/auth/confirm-email?userId={user.Id.ToString()}&token={encodedToken}";
-            string message = @$"Great pleasure to have you with us.
-            Please verify your account by clicking <a href='{confirmUrl}'>here</a>.";
-            await emailSender.SendEmailAsync(user.Email,
-                                            "Confirm your email",
-                                            message);
+            //var rawToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
+            //var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+            // 
+            
             // create user  
             var result = await userManager.CreateAsync(user, req.Password);
             if(!result.Succeeded)
@@ -51,6 +46,11 @@ namespace ConfidentVoteAPI.Authentication
                 return Results.ValidationProblem(result.Errors.ToDictionary(e => e.Code, e => new[] { e.Description }));
             }
             await userManager.AddToRoleAsync(user, "User");
+            var otpCode = await userManager.GenerateTwoFactorTokenAsync(user, "Email");
+            var message = OtpMessage.makeMessage($"Your current verification code is the following :", otpCode);
+            await emailSender.SendEmailAsync(user.Email,
+                                            "Email Verification",
+                                            message);
             return Results.Ok(new
             {
                 Message = "Registration successful. Please check your email to confirm your account.",
@@ -63,7 +63,7 @@ namespace ConfidentVoteAPI.Authentication
         /// <param name="userManager">Asp.Net Core Identity User manager</param>
         /// <returns></returns>
         public static async Task<IResult> RegisterPrivilegedUserAsync (
-            [FromBody] RegisterRequest req,
+            [FromBody] RegisterRequestDto req,
             UserManager<AppUser> userManager)
         {
                 var user = new AppUser

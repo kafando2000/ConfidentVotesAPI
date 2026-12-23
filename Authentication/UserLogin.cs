@@ -24,7 +24,7 @@ namespace ConfidentVoteAPI.Authentication
         /// http response with access token and roles if successful, 
         /// otherwise unauthorized response</returns>
         public static async Task<IResult> LoginWithEmailOrUsernameAsync(
-                    [FromBody] LoginRequest req,
+                    [FromBody] LoginRequestDto req,
                     UserManager<AppUser> userManager,
                     SignInManager<AppUser> signInManager,
                     IJwtTokensHandler tokensHandler,
@@ -53,8 +53,8 @@ namespace ConfidentVoteAPI.Authentication
             var Issuer = configuration["Jwt:Issuer"];
             var Audience = configuration["Jwt:Audience"];
             var roles = await userManager.GetRolesAsync(user);
-            var Accesstoken = tokensHandler.GenerateBearerJwt(user.UserName ?? String.Empty, user.Id.ToString(), roles.ToList(),
-            DateTime.UtcNow.AddMinutes(30),secretKey ?? String.Empty,Issuer ?? String.Empty,Audience ?? String.Empty);
+            var Accesstoken = tokensHandler.GenerateBearerJwt(user.Email?? string.Empty ,user.UserName ?? string.Empty, user.Id.ToString(), roles.ToList(),
+            DateTime.UtcNow.AddMinutes(30),secretKey ?? string.Empty,Issuer ?? string.Empty,Audience ?? string.Empty);
             
             return Results.Ok(new
             {
@@ -130,8 +130,8 @@ namespace ConfidentVoteAPI.Authentication
             var Issuer = configuration["Jwt:Issuer"];
             var Audience = configuration["Jwt:Audience"];
             var roles = await userManager.GetRolesAsync(user);
-            var Accesstoken = tokensHandler.GenerateBearerJwt(user.UserName ?? String.Empty, user.Id.ToString(), roles.ToList(),
-                DateTime.UtcNow.AddMinutes(30),secretKey ?? String.Empty,Issuer ?? String.Empty,Audience ?? String.Empty);
+            var Accesstoken = tokensHandler.GenerateBearerJwt(user.Email?? string.Empty ,user.UserName ?? string.Empty, user.Id.ToString(), roles.ToList(),
+            DateTime.UtcNow.AddMinutes(30),secretKey ?? string.Empty,Issuer ?? string.Empty,Audience ?? string.Empty);;
             
             return Results.Ok(new
             {
