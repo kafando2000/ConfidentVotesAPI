@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Text.Json;
 using ConfidentVotesAPI.Services;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace ConfidentVotesAPI.Controllers
 {
@@ -25,94 +27,109 @@ namespace ConfidentVotesAPI.Controllers
         {
             _MyElectionsHandler = electionsHandler;
         }
+
+
         /* ############### GET ############*/
-        // get all elections response
-        [HttpGet]
-        [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<HashSet<ElectionResponseDto>>> GetAllAsync()
-        {
-            var Elections = await _MyElectionsHandler.GetElectionsAsync();
-            return Ok(Elections);
-        }
-        // get election by id response
-         [HttpGet("{id:Guid}")]
-         [Authorize]
-        public async Task<ActionResult<ElectionResponseDto>> GetbyIdAsync(Guid id)
-        {
-            var election = await _MyElectionsHandler.GetElectionByIdAsync(id);
-            if(election is null)
-            {
-                return BadRequest($"{id} is not associated with an election.");
-            }
-            return Ok(election);
-            
-        }
-        // get options related to an election, response
-        [HttpGet("{id:Guid}/options")]
         [Authorize]
-        public async Task<ActionResult<HashSet<OptionResponseDto>>> GetOptionsByIdAsync(Guid id)
+        [HttpGet("allowed")]
+        [EndpointSummary("get user allowed elections")]
+        [EndpointDescription("get all the elections in which the signed-in user is a voter")]
+        [ProducesResponseType(typeof(HashSet<OptionResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<HashSet<OptionResponseDto>>> GetUserAllowedElections()
         {
-            var election = await _MyElectionsHandler.GetElectionByIdAsync(id);
-            if( election == null)
+            if(!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
-                return NotFound($"Id : {id} is not related to an election");
+               return BadRequest("user data are not valid");
             }
-            var ElectionOptions = await _MyElectionsHandler.GetElectionOptionsAsync(id);
-            return Ok(ElectionOptions);
+            var result = await _MyElectionsHandler.GetAllowedForUserIdAsync(OutPut);
+            //
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Ok(result.Data);
+        }
+
+        [Authorize]
+        [HttpGet("initiated")]
+        [EndpointSummary("get user initiated elections")]
+        [EndpointDescription("get all the elections that the signed-in user has initiated")]
+        [ProducesResponseType(typeof(HashSet<OptionResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<HashSet<OptionResponseDto>>> GetUserInitiatedElections()
+        {
+            if(!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
+            {
+               return BadRequest("user data are not valid") ;
+            }
+            var result = await _MyElectionsHandler.GetInitiatedByUserIdAsync(OutPut);
+            //
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Ok(result.Data);
             
         }
         /* ############### POST ############*/
-        [HttpPost] 
         [Authorize]
+        [HttpPost] 
+        [EndpointSummary("create a new election")]
+        [EndpointDescription("create a new election holding signed-in user id as initiator id")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<ElectionResponseDto>> Create( [FromBody] ElectionRequestDto newElection)
         {
-            if (!ModelState.IsValid)
+            if(!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
-                return ValidationProblem();
+               return BadRequest("user data are not valid") ;
             }
-            var election = await _MyElectionsHandler.addElectionAsync(newElection);
-            if(election == null)
+ 
+            var result = await _MyElectionsHandler.AddAsync(OutPut, newElection);
+            if(!result.IsSuccess)
             {
-                return BadRequest($@"check your model data, something is not okay !
-                 possible causes:
-                       1. Election User data is not corrected.
-                       2. Election End datetime and Start datetime are the same."); 
+                return BadRequest(result.Errors); 
             }
-            return AcceptedAtAction(actionName:nameof(GetbyIdAsync), 
-                       routeValues: new {id = election.Id}, 
-                       value:election);
+            return Accepted(result.Data);
         }
         /* ############### PUT ############*/
-        [HttpPut("{id:Guid}")] 
         [Authorize]
+        [HttpPut("{id:Guid}")] 
+        [EndpointSummary("update an existing election")]
+        [EndpointDescription("update an existing election holding  signed-in user id as initiator id")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<ElectionResponseDto>> Update(Guid id, ElectionRequestDto updatedElection)
         {
-            if (!ModelState.IsValid)
+            if(!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
-                return ValidationProblem();
+               return BadRequest("user data are not valid") ;
             }
-            var election = await _MyElectionsHandler.UpdateElectionAsync(id, updatedElection);
-            if(election == null)
+            var result = await _MyElectionsHandler.UpdateAsync(OutPut, id, updatedElection);
+            if(result.IsSuccess)
             {
-                return BadRequest($@"check your model data, something is not okay !
-                 possible causes:
-                       1. Maybe the id : {id} is not related to any election.
-                       2. Election User data is not corrected.
-                       3. Election End datetime and Start datetime are the same.");   
+                return BadRequest(result.Errors);   
             }   
-            return AcceptedAtAction(actionName:nameof(GetbyIdAsync), 
-                       routeValues: new {id = election.Id}, 
-                       value:election);
+            return Accepted(result.Data);
         }
 
         /* ############### DELETE ############*/
-        [HttpDelete("{id:Guid}")] 
         [Authorize]
+        [HttpDelete("{id:Guid}")] 
+        [EndpointSummary("delete an existing election by id")]
+        [EndpointDescription("delete an existing election holding  signed-in user id as initiator id, given its id")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<ElectionResponseDto>> Delete(Guid id)
         {
-            var isRemoved = await _MyElectionsHandler.RemoveElectionAsync(id);
+            if(!Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
+            {
+               return BadRequest("user data are not valid") ;
+            }
+            var res = await _MyElectionsHandler.RemoveAsync(OutPut,id);
         
-            return isRemoved ? NoContent() : BadRequest($"Id : {id} might not be related to an election anymore or try again."); 
+            return res.IsSuccess ? Accepted() : BadRequest(res.Errors); 
         }
     }
 }

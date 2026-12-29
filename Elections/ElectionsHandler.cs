@@ -7,75 +7,131 @@ using Serilog;
 using Microsoft.EntityFrameworkCore;
 using ConfidentVotesAPI;
 using Microsoft.AspNetCore.Identity;
+using ConfidentVotesAPI.Cache;
+using MassTransit.Internals.ImTools;
 
 namespace ConfidentVotesAPI.Services
 {
     public interface IElectionsHandler
-    {   
-        public Task<HashSet<ElectionResponseDto>> GetElectionsAsync();
-        public Task<ElectionResponseDto?> GetElectionByIdAsync(Guid id);
-        public  Task<ElectionResponseDto?> addElectionAsync(ElectionRequestDto election);
-        public  Task<bool> RemoveElectionAsync(Guid id);
-        public  Task<ElectionResponseDto?> UpdateElectionAsync(Guid id, ElectionRequestDto election);
-        public Task<HashSet<OptionResponseDto>> GetElectionOptionsAsync(Guid electionId);
+    { 
+        /// <summary>
+        /// get the elections initiated by a user, by user id
+        /// </summary>
+        /// <param name="userId">user id</param>
+        /// <returns>Task of ServiceResult<HashSet<ElectionResponseDto>> containing the async operation</returns>  
+        public Task<ServiceResult<HashSet<ElectionResponseDto>>> GetInitiatedByUserIdAsync(Guid userId);
+        /// <summary>
+        /// get the elections that a user is allowed to vote in, by user id
+        /// </summary>
+        /// <param name="userId">user id</param>
+        /// <returns>Task of ServiceResult<HashSet<ElectionResponseDto>> containing the async operation</returns>
+        public Task<ServiceResult<HashSet<ElectionResponseDto>>> GetAllowedForUserIdAsync(Guid userId);
+        /// <summary>
+        /// add an election 
+        /// </summary>
+        /// <param name="election"> new election to add</param>
+        /// <param name="userId"></param>
+        /// <returns>Task of ServiceResult<ElectionResponseDto?> containing the async operation</returns>
+        public  Task<ServiceResult<ElectionResponseDto?>> AddAsync(Guid userId, ElectionRequestDto election);
+        /// <summary>
+        /// remove an election by id
+        /// </summary>
+        /// <param name="id"></param>
+        /// <param name="userId"></param>
+        /// <returns>Task of ServiceResult containing the async operation</returns>
+        public  Task<ServiceResult> RemoveAsync(Guid userId, Guid id);
+        /// <summary>
+        /// update an existing election
+        /// </summary>
+        /// <param name="id">election id</param>
+        /// <param name="userId"></param>
+        /// <param name="election">new data for updating</param>
+        /// <returns>Task of ServiceResult<ElectionResponseDto?> containing the async operation</returns>
+        public  Task<ServiceResult<ElectionResponseDto?>> UpdateAsync(Guid userId, Guid id, ElectionRequestDto election);
         
     }
     public class ElectionsHandler : IElectionsHandler
     {   
-        public ElectionsHandler(ConfidentVotesDbContext dbContext, UserManager<AppUser> userManager)
+        public ElectionsHandler(ConfidentVotesDbContext dbContext, ICacheHandler cacheHandler)
         {
             _ServiceId = new Random().Next(201, 2000);
             _DbContext = dbContext;
-            _UserManager = userManager;
+            _Cache = cacheHandler;
         }
         private readonly int _ServiceId;
         private ConfidentVotesDbContext _DbContext;
-        private UserManager<AppUser> _UserManager;
-        // get an election by id
-        public async Task<ElectionResponseDto?> GetElectionByIdAsync(Guid id)
+        private ICacheHandler _Cache;
+
+
+        // get the elections initiated by a user, by user id implementation
+        public async Task<ServiceResult<HashSet<ElectionResponseDto>>> GetInitiatedByUserIdAsync(Guid userId)
         {
-            var election = await _DbContext.Elections.Include(e => e.Options)
-                                             .ThenInclude(c => c.Votes)
-                                             .FirstOrDefaultAsync(p => p.Id == id);
-            if( election == null)
+            var elections =  await _DbContext.Elections.Include(e => e.Options).AsNoTracking()
+                          .Where(e => e.InitiatorId == userId)
+                          .Select(e => e.ToResponse()).ToHashSetAsync();
+            if( elections == null)
             {
-                return null;
+                return ServiceResult<HashSet<ElectionResponseDto>>.Fail(CrudResult.Bad,
+                 errors: new Dictionary<string, List<string>>{["user elections"] 
+                 = ["can't find elections related to this User Id"]});
             }
-          
-            return  election.ToResponse();
+            return  ServiceResult<HashSet<ElectionResponseDto>>.Ok(elections);
         }
-        // add a new election
-        public async Task<ElectionResponseDto?> addElectionAsync(ElectionRequestDto newElection)
-        {   
-            if(newElection.InitiatorId == Guid.Empty || 
-                await _UserManager.FindByIdAsync(newElection.InitiatorId.ToString()) == null ||
-                newElection.ElectionEnd == newElection.ElectionStart
-                )
+        // get the elections that a user is allowed to vote in, by user id implementation
+        public async Task<ServiceResult<HashSet<ElectionResponseDto>>> GetAllowedForUserIdAsync(Guid userId)
+        {
+            var elections =  _DbContext.Elections.Include(e => e.Options)
+                                        .Where(e => e.Voters.Any(e => e.AppUserId == userId));
+
+            return ServiceResult<HashSet<ElectionResponseDto>>.
+            Ok(elections.Select(e => e.ToResponse()).ToHashSet());
+        }
+
+
+        // add election implementation
+        public async Task<ServiceResult<ElectionResponseDto?>> AddAsync(Guid userId, ElectionRequestDto newElection)
+        {  
+            Dictionary<string, List<string>> errors = new();
+            if(userId != newElection.InitiatorId)
             {
-                return null;
+                errors.Add("election", ["election initiator id must be the same as the user id performing that operation."]);
+                return ServiceResult<ElectionResponseDto?>.Fail(CrudResult.Bad, errors); 
+            }
+            
+            if( newElection.ElectionEnd <= newElection.ElectionStart)
+            {
+                errors.Add("date issue", ["election end must be greater than election start date"]);
+                return ServiceResult<ElectionResponseDto?>.Fail(CrudResult.Bad, errors);
             }
             var dbelection = newElection.ToElection();
            _DbContext.Add(dbelection);
            await _DbContext.SaveChangesAsync();
-           return dbelection.ToResponse();
+           await _Cache.SetDataAsync($"election:{dbelection.Id}", dbelection);
+           return ServiceResult<ElectionResponseDto?>.Ok(dbelection.ToResponse());
         }
-        // delete an election  
-        public async Task<bool> RemoveElectionAsync(Guid id)
+
+
+        // remove an election by id implementation
+        public async Task<ServiceResult> RemoveAsync(Guid userId, Guid id)
         {  
-            bool isRemoved = false;
-            var election = await _DbContext.FindAsync<Election>(id);
-            if (election == null)
+            Dictionary<string, List<string>> errors = new();
+
+            var numberOfRows = await _DbContext.Database.ExecuteSqlAsync($"""
+            DELETE FROM elections WHERE id = {id} AND initiator_id = {userId};
+            """);
+            if(numberOfRows < 1)
             {
-               return isRemoved;
+                errors.Add("election", ["election might not be found"]);
+                return ServiceResult.Fail(CrudResult.InternalError, errors);
             }
-            _DbContext.Remove(election);
-            await _DbContext.SaveChangesAsync();
             
-            return !isRemoved;
-    
+            return ServiceResult.Ok();
         }
-        // update an election  
-        public async Task<ElectionResponseDto?> UpdateElectionAsync(Guid id, ElectionRequestDto updatedElection)
+
+
+        // update an existing election implementation
+        public async Task<ServiceResult<ElectionResponseDto?>> UpdateAsync(Guid userId,
+         Guid id, ElectionRequestDto updatedElection)
         {
             var trackedElection = await _DbContext.FindAsync<Election>(id);
             if (trackedElection == null ||
@@ -83,31 +139,16 @@ namespace ConfidentVotesAPI.Services
              updatedElection.ElectionEnd == updatedElection.ElectionStart 
              )
             {
-               return null;
+               return ServiceResult<ElectionResponseDto?>
+               .Fail(CrudResult.Bad,
+                new Dictionary<string, List<string>>{["election"]=["There are  incorrect data, check data correctness"]});
             }
             trackedElection.ElectionEnd = updatedElection.ElectionEnd;
             trackedElection.ElectionStart = updatedElection.ElectionStart;
             trackedElection.Name = updatedElection.Name;
             trackedElection.Description = updatedElection.Description;
             await _DbContext.SaveChangesAsync();
-            return trackedElection.ToResponse();
-        }
-        // get all election 
-        public async Task<HashSet<ElectionResponseDto>> GetElectionsAsync()
-        {
-            return await _DbContext.Elections.Select(election => election.ToResponse())
-                                             .ToHashSetAsync();
-                
-        }
-        // get all options related to an election, with their votes
-        public async Task<HashSet<OptionResponseDto>> GetElectionOptionsAsync(Guid electionId)
-        {
-            
-            var options = await _DbContext.Options.Include(c => c.Votes)
-                .Where(Option => Option.ElectionId == electionId)
-                .Select(Option => Option.ToResponse())
-                .ToHashSetAsync();
-            return options;
+            return ServiceResult<ElectionResponseDto?>.Ok(trackedElection.ToResponse());
         }
 
     }
