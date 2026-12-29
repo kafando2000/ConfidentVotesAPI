@@ -19,33 +19,41 @@ namespace ConfidentVotesAPI.Services
         /// <summary>
         /// get a vote given the voter id
         /// </summary>
-        /// <param name="VoterId"></param>
+        /// <param name="userId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="voterId"></param>
         /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>  
         public Task<ServiceResult<VoteResponseDto?>> GetByIdAsync(Guid userId,
                                                          Guid electionId, Guid voterId);
         /// <summary>
         /// add or update a vote 
         /// </summary>
+        /// <param name="userId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="voterId"></param>
         /// <param name="newVote"></param>
         /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
         public  Task<ServiceResult<VoteResponseDto?>> AddAsync(Guid userId,
-                                                Guid electionId, Guid optionId, VoteRequestDto newVote);
+                                                Guid electionId, Guid voterId, VoteRequestDto newVote);
         /// <summary>
         /// add an offical vote
         /// </summary>
+        /// <param name="userId"></param>
         /// <param name="electionId"></param>
-        /// <param name="optionId"></param>
+        /// <param name="voterId"></param>
         /// <param name="newVote"></param>
         /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
         public  Task<ServiceResult<VoteResponseDto?>> AddOfficialAsync(Guid userId,
-                                            Guid electionId, Guid optionId,
+                                            Guid electionId, Guid voterId,
                                             VoteRequestDto newVote);
         /// <summary>
         /// remove a vote given the voter id
         /// </summary>
-        /// <param name="VoterId"></param>
+        /// <param name="userId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="voterId"></param>
         /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
-        public  Task<ServiceResult<bool>> RemoveAsync(Guid userId, Guid electionId, Guid VoterId);
+        public  Task<ServiceResult> RemoveAsync(Guid userId, Guid electionId, Guid voterId);
     }
     /// <summary>
     /// vote operations implementation 
@@ -61,6 +69,8 @@ namespace ConfidentVotesAPI.Services
         private readonly int _ServiceId;
         private ConfidentVotesDbContext _DbContext;
         private ICacheHandler _Cache;
+
+
         // get vote by id implementation
         public async Task<ServiceResult<VoteResponseDto?>> GetByIdAsync(
             Guid userId, Guid electionId, Guid voterId)
@@ -185,15 +195,17 @@ namespace ConfidentVotesAPI.Services
             }
             return ServiceResult<VoteResponseDto?>.Ok(vote.ToResponse());
         }
+
+
         // remove vote given voter id implementation
-        public async Task<ServiceResult<bool>> RemoveAsync(Guid userId, Guid electionId, Guid VoterId)
+        public async Task<ServiceResult> RemoveAsync(Guid userId, Guid electionId, Guid VoterId)
         {  
             Dictionary<string, List<string>> errors = new();
 
             // get current voter 
             var voter = _DbContext.Database.SqlQuery<Voter>($"""
             SELECT * FROM voters WHERE id = {VoterId} AND 
-            election_id = {electionId} AND app_user_id = {userId}
+            election_id = {electionId} AND app_user_id = {userId};
             """);
 
             // check if voter with those credentials does not exist
@@ -203,20 +215,22 @@ namespace ConfidentVotesAPI.Services
                                      "you might not belong to this election",
                                      "you might have entered incorrect data"]);
 
-                return ServiceResult<bool>.Fail(CrudResult.NotAllowed, errors);
+                return ServiceResult.Fail(CrudResult.NotAllowed, errors);
             }
             // voter is found correct
             var rowsNumber = await _DbContext.Database.ExecuteSqlAsync($"""
                 DELETE FROM votes WHERE voter_id = {VoterId};
              """);
+             // check how many rows where affected
             if (rowsNumber < 1)
             {
-               return ServiceResult<bool>.Fail(CrudResult.InternalError, 
-               new Dictionary<string, List<string>>{["vote"] = ["vote is not found"]});
+               errors.Add("vote", ["you has not yet voted", "or an internal error occured"]);
+               return ServiceResult.Fail(CrudResult.InternalError, errors);
             }
-            return ServiceResult<bool>.Ok(true);
-    
+            return ServiceResult.Ok();
         }
+
+
         // add official vote implementation
         public  async Task<ServiceResult<VoteResponseDto?>> AddOfficialAsync(Guid userId, Guid electionId,
          Guid VoterId, VoteRequestDto newVote)

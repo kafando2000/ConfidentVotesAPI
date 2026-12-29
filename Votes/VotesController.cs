@@ -92,9 +92,7 @@ namespace ConfidentVotesAPI.Controllers
             {
                 return BadRequest($"{result.Errors}");  
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = result.Data?.Id}, 
-                       value:updatedVote);
+            return Accepted(result.Data);
         }
 
         /* ############### DELETE ############*/
@@ -113,9 +111,8 @@ namespace ConfidentVotesAPI.Controllers
                 return BadRequest("this is not a user");
             }
             var result = await _MyVotesHandler.RemoveAsync(OutPut, ElectionId, VoterId);
-            return result.IsSuccess ? NoContent() : BadRequest(
-                                                    result.Errors
-                                                    );
+            
+            return result.IsSuccess ? NoContent() : BadRequest(result.Errors);
         }
     }
 }
