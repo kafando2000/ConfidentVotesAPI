@@ -6,13 +6,17 @@ using System.Reflection;
 using System.Text.Json;
 using ConfidentVotesAPI.Services;
 using Microsoft.AspNetCore.Authorization;
+using ConfidentVotesAPI.Cache;
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using MassTransit.Internals.ImTools;
 
 namespace ConfidentVotesAPI.Controllers
 {
     [ApiController]
 
     //[Route("confidentvotesapi/[controller]")]
-    [Route("confidential-votes/api/elections/{ElectionId:Guid}/options/{OptionId:Guid}/votes")]
+    [Route("confidential-votes/api/elections")]
     // the class must be public
     public class VotesController : ControllerBase
     {   
@@ -24,70 +28,94 @@ namespace ConfidentVotesAPI.Controllers
             _MyVotesHandler = votesHandler;
         }
         /* ############### GET ############*/
-        [HttpGet]
+        [HttpGet("{ElectionId:Guid}/Voters/{VoterId:Guid}/vote")]
         [Authorize] 
-        public async Task<ActionResult<HashSet<VoteResponseDto>>> GetAll()
+        [EndpointSummary("get vote by id")]
+        [EndpointDescription("get a vote  by id if it exists.")]
+        [ProducesResponseType(typeof(VoteResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoteResponseDto>> GetbyId(Guid ElectionId, Guid VoterId)
         {
-            return Ok(await _MyVotesHandler.GetVotesAsync());
-        }
-        [HttpGet("{id:Guid}")]
-        [Authorize] 
-        public async Task<ActionResult<VoteResponseDto>> GetbyId(Guid id)
-        {
-            var vote = await _MyVotesHandler.GetVoteByIdAsync(id);
-            return vote != null ? Ok(vote) : BadRequest(@$"Check your data, something is wrong. 
-            The likely cause is that
-            the provided id : {id} is not related to any vote");
+            // get user id
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
+            {
+                return BadRequest("this is not a user");
+            }
+            var result = await _MyVotesHandler.GetByIdAsync(OutPut, ElectionId, VoterId);
+            return result.IsSuccess ? Ok(result.Data) : BadRequest($"{result.Errors}");
             
         }
          /* ############### POST ############*/
        
-        [HttpPost]
+        [HttpPost("{ElectionId:Guid}/Voters/{VoterId:Guid}/vote")]
         [Authorize]  
-        public async Task<ActionResult<VoteResponseDto>> Create( VoteRequestDto newVote)
+        [EndpointSummary("create a vote by id")]
+        [EndpointDescription("create a vote if it does not exist if it exists, update operation will happen.")]
+        [ProducesResponseType(typeof(VoteResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoteResponseDto>> Create(Guid ElectionId, Guid VoterId , VoteRequestDto newVote)
         {
-            var vote = await _MyVotesHandler.addVoteAsync(newVote);
-            if(vote == null)
+            // get user id
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are :
-                    1. Id of option : {newVote.OptionId} is not related to any option
-                    2. Id of voter : {newVote.VoterId} is not related to any voter");                
+                return BadRequest("this is not a user");
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = Guid.CreateVersion7()}, 
-                       value:newVote);
+
+            var result = await _MyVotesHandler.AddAsync(OutPut, ElectionId, VoterId,newVote);
+            if(!result.IsSuccess)
+            {
+                return BadRequest($"{result.Errors}") ;             
+            }
+            return Ok(result.Data);
         }
         /* ############### PUT ############*/
-        [HttpPut("{id:Guid}")] 
         [Authorize] 
-        public async Task<ActionResult<VoteResponseDto>> Update(Guid id, VoteRequestDto updatedVote)
+        [HttpPut("{ElectionId:Guid}/Voters/{VoterId:Guid}/vote")] 
+        [EndpointSummary("Update a vote by id")]
+        [EndpointDescription("Update a vote given new option but will be vote creation if vote does not exist.")]
+        [ProducesResponseType(typeof(AcceptedAtActionResult), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoteResponseDto>> Update(Guid ElectionId, Guid VoterId, VoteRequestDto updatedVote)
         {
-           
-            var vote = await _MyVotesHandler.UpdateVoteAsync(id, updatedVote);
-            if(vote == null)
+
+            // get user id
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are:
-                    1. Id : {id} is not related to any vote
-                    2. Id of voter : {updatedVote.VoterId} is not related to any voter
-                    3. you're trying to change a vote to be part of  unrelated election");  
+                return BadRequest("this is not a user");
+            }
+           
+            var result = await _MyVotesHandler.AddAsync(OutPut, ElectionId, VoterId, updatedVote);
+            if(!result.IsSuccess)
+            {
+                return BadRequest($"{result.Errors}");  
             }
             return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = vote.Id}, 
+                       routeValues: new {id = result.Data?.Id}, 
                        value:updatedVote);
         }
 
         /* ############### DELETE ############*/
-        [HttpDelete("{id:Guid}")] 
         [Authorize] 
-        public async Task<ActionResult<VoteResponseDto>> Delete(Guid id)
+        [HttpDelete("{ElectionId:Guid}/Voters/{VoterId:Guid}/vote")] 
+        [EndpointSummary("Delete vote by id")]
+        [EndpointDescription("Delete a vote given its id.")]
+        [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoteResponseDto>> Delete(Guid ElectionId, Guid VoterId)
         {
-            var isDeleted = await _MyVotesHandler.RemoveVoteAsync(id);
-            return isDeleted ? NoContent() : 
-                                        BadRequest(@$"Check your data, something is wrong. 
-                                        The likely cause is that
-                                        the provided id : {id} is not related to any vote");
+            // get user id
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
+            {
+                return BadRequest("this is not a user");
+            }
+            var result = await _MyVotesHandler.RemoveAsync(OutPut, ElectionId, VoterId);
+            return result.IsSuccess ? NoContent() : BadRequest(
+                                                    result.Errors
+                                                    );
         }
     }
 }
