@@ -8,109 +8,218 @@ using Microsoft.EntityFrameworkCore;
 using ConfidentVotesAPI;
 using Microsoft.VisualBasic;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using ConfidentVotesAPI.Cache;
 
 namespace ConfidentVotesAPI.Services
 {
     public interface IOptionsHandler
     {   
-        public Task<HashSet<OptionResponseDto>> GetOptionsAsync();
-        public Task<OptionResponseDto?> GetOptionByIdAsync(Guid id);
-        public  Task<OptionResponseDto?> addOptionAsync(OptionRequestDto Option);
-        public  Task<bool> RemoveOptionAsync(Guid id);
-        public  Task<OptionResponseDto?> UpdateOptionAsync(Guid Id, OptionRequestDto Option);
+        /// <summary>
+        /// get an option by id
+        /// </summary>
+        /// <param name="initiatorId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="optionId"></param>
+        /// <returns>Task of ServiceResult<OptionResponseDto?> containing the async operation</returns>
+        public Task<ServiceResult<OptionResponseDto?>> GetByIdAsync(Guid initiatorId, Guid electionId, Guid optionId);
+        
+        /// <summary>
+        /// add a new option to an election
+        /// </summary>
+        /// <param name="initiatorId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="newOption"></param>
+        /// <returns>Task of ServiceResult<OptionResponseDto?> containing the async operation</returns>
+        public  Task<ServiceResult<OptionResponseDto?>> AddAsync(Guid initiatorId, Guid electionId, OptionRequestDto newOption);
+
+        /// <summary>
+        /// remove an existing option from an election
+        /// </summary>
+        /// <param name="initiatorId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="optionId"></param>
+        /// <returns>Task of ServiceResult containing the async operation</returns>
+        public  Task<ServiceResult> RemoveAsync(Guid initiatorId, Guid electionId, Guid optionId);
+        /// <summary>
+        /// update an existing option
+        /// </summary>
+        /// <param name="initiatorId"></param>
+        /// <param name="electionId"></param>
+        /// <param name="Id"></param>
+        /// <param name="newOption"></param>
+        /// <returns>Task of ServiceResult<OptionResponseDto?> containing the async operation</returns>
+        public  Task<ServiceResult<OptionResponseDto?>> UpdateAsync(Guid initiatorId, Guid electionId,
+         Guid Id, OptionRequestDto newOption);
         
     }
     public class OptionsHandler : IOptionsHandler
     {   
-        public OptionsHandler(ConfidentVotesDbContext dbContext, IElectionsHandler electionsHandler)
+        public OptionsHandler(ConfidentVotesDbContext dbContext, ICacheHandler cacheHandler)
         {
             _ServiceId = new Random().Next(201, 2000);
             _DbContext = dbContext;
-            _ElectionsHandler = electionsHandler;
+            _Cache = cacheHandler;
 
         }
         private readonly int _ServiceId;
         private ConfidentVotesDbContext _DbContext;
-        private IElectionsHandler _ElectionsHandler;
-        // Options list
-        //private List<Option> Options = new List<Option>();
-        public async Task<OptionResponseDto?> GetOptionByIdAsync(Guid id)
+        private ICacheHandler _Cache;
+
+        // get option by id implementation
+        public async Task<ServiceResult<OptionResponseDto?>> GetByIdAsync(Guid initiatorId, 
+                                                                Guid electionId, Guid optionId)
         {
-            var option = await _DbContext.Options.Include(e => e.Votes)
-            .FirstOrDefaultAsync(e => e.Id == id);
-    
-            return option?.ToResponse();
-        }
-        public async Task<OptionResponseDto?>  addOptionAsync(OptionRequestDto newOption)
-        {   
-            if(string.IsNullOrWhiteSpace(newOption.Title) || 
-                await _ElectionsHandler.GetElectionByIdAsync(newOption.ElectionId) == null 
-               
-            )
+            Dictionary<string, List<string>> Errors = new();
+            var election = await _Cache.GetDataAsync($"election:{electionId}", async () =>
+                                        await _DbContext.Elections.Include(e => e.Options)
+                                                        .AsNoTracking()
+                                                        .FirstOrDefaultAsync(e => 
+                                                        e.Id == electionId 
+                                                        && e.InitiatorId == initiatorId)
+                                        );
+            if(election == null)
             {
-                 return null;
+                Errors.Add("election", ["you did not initiated this election",
+                 "or it does not even exist"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.NotFound, errors:Errors);
             }
-            // check if this option is alread registered for the same election
-            var existingOption =  _DbContext.Options.Where(o => 
-                                        o.ElectionId == newOption.ElectionId 
-                                        && o.Title == newOption.Title);
-            if (existingOption != null)
+            var option = election.Options.FirstOrDefault(e => e.Id == optionId);
+            // check whether election exists
+            if(option == null)
             {
-                return null;
+                Errors.Add("option", ["option does not exist"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.NotFound, errors:Errors);
             }
-            var dbOption =  newOption.ToOption();
-           _DbContext.Add(dbOption);
-            await _DbContext.SaveChangesAsync();
-            return dbOption.ToResponse();
+
+            return ServiceResult<OptionResponseDto?>.Ok(option.ToResponse());
         }
 
-        public async Task<bool> RemoveOptionAsync(Guid id)
+        // add an option to election, implementation
+        public async Task<ServiceResult<OptionResponseDto?>> AddAsync(Guid initiatorId, 
+                                                            Guid electionId, OptionRequestDto newOption)
         {  
-            bool isDeleted = false;
-            var Option = await _DbContext.FindAsync<Option>(id);
-            if (Option == null)
+            Dictionary<string, List<string>> Errors = new(); 
+            // check that election id on both sides match
+            if(electionId != newOption.ElectionId)
             {
-               return isDeleted;
+                Errors.Add("election", ["option ElectionId should belong to the given election id"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.Bad, errors:Errors);
             }
-            _DbContext.Remove(Option);
-            await _DbContext.SaveChangesAsync();
+            // get initiator election
+            var election = await _Cache.GetDataAsync($"election:{electionId}", async () =>
+                                        await _DbContext.Elections.Include(e => e.Options)
+                                                        .AsNoTracking()
+                                                        .FirstOrDefaultAsync(e => 
+                                                        e.Id == electionId 
+                                                        && e.InitiatorId == initiatorId)
+                                        );
+            if(election == null)
+            {
+                Errors.Add("election", ["you did not initiated this election",
+                 "or it does not even exist"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.NotFound, errors:Errors);
+            }
+            
+            var dbOption =  newOption.ToOption();
+            // execute the add operation in the database
+            var numberOfrows = await _DbContext.Database.ExecuteSqlAsync($"""
+                                INSERT INTO options(id, title, election_id)
+                                VALUES ({dbOption.Id}, {dbOption.Title}, {dbOption.ElectionId})
+                                ON CONFLICT (election_id, title) 
+                                DO NOTHING;
+                             """);
+            if(numberOfrows < 1)
+            {
+                Errors.Add("option", [$"conflict on option title : {dbOption.Title}, it already exists."]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.Conflict, errors:Errors); 
+            }
+            return ServiceResult<OptionResponseDto?>.Ok(dbOption.ToResponse());
+        }
 
-            return !isDeleted;
+
+        // delete option, implementation
+        public async Task<ServiceResult> RemoveAsync(Guid initiatorId, 
+                    Guid electionId, Guid optionId)
+        {  
+            Dictionary<string, List<string>> Errors = new(); 
+
+            // get initiator election
+            var election = await _Cache.GetDataAsync($"election:{electionId}", async () =>
+                                        await _DbContext.Elections.Include(e => e.Options)
+                                                        .AsNoTracking()
+                                                        .FirstOrDefaultAsync(e => 
+                                                        e.Id == electionId 
+                                                        && e.InitiatorId == initiatorId)
+                                        );
+            if(election == null)
+            {
+                Errors.Add("election", ["you did not initiated this election",
+                 "or it does not even exist"]);
+                return ServiceResult.Fail(CrudResult.NotFound, errors:Errors);
+            }
+
+            var numberOfrows = await _DbContext.Database.ExecuteSqlAsync($"""
+            DELETE FROM options WHERE id = {optionId} AND election_id = {electionId};
+            """);
+            // check if option is found
+            if (numberOfrows < 1)
+            {
+                Errors.Add("option",[$"no option found with id: {optionId}."]);
+                return ServiceResult.Fail(CrudResult.NotFound, Errors);
+            }
+            // remove cached data if it exists
+            await _Cache.RemoveDataAsync($"election:{electionId}:option:{optionId}");
+            return ServiceResult.Ok();
     
         }
-        public async Task<OptionResponseDto?> UpdateOptionAsync(Guid id, OptionRequestDto updatedOption)
-        {
-            var relatedElection = await _ElectionsHandler.GetElectionByIdAsync(updatedOption.ElectionId);
-            // check if related election exists
-            if(string.IsNullOrWhiteSpace(updatedOption.Title) || 
-               relatedElection == null 
-            )
-            {
-                 return null;
-            }
-            var trackedOption = await _DbContext.FindAsync<Option>(id);
-            // check if there is an option or if found option is related to the updateOptionAsync election
-            if (trackedOption == null || trackedOption.ElectionId != relatedElection.Id)
-            {
-               return null;
-            }
-            // check if an option of the same election already have this title
-            var existingOption =  _DbContext.Options.Where(o => 
-                                        o.ElectionId == trackedOption.ElectionId 
-                                        && o.Title == updatedOption.Title);
-            if (existingOption != null)
-            {
-                return null;
-            }
-            trackedOption.Title = updatedOption.Title;
-           
-            await _DbContext.SaveChangesAsync();
-            return trackedOption.ToResponse();
-        }
-        public async Task<HashSet<OptionResponseDto>> GetOptionsAsync()
-        {
-            return await _DbContext.Options.Select( Option => Option.ToResponse()).ToHashSetAsync();
 
-       }
+        
+        // update option implementation
+        public async Task<ServiceResult<OptionResponseDto?>> UpdateAsync(
+            Guid initiatorId, Guid electionId, Guid optionId, OptionRequestDto updatedOption)
+        {
+            Dictionary<string, List<string>> Errors = new(); 
+            // check if related election exists
+            if(electionId != updatedOption.ElectionId)
+            {
+                Errors.Add("election", ["option ElectionId should belong to the given election id"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.Bad, errors:Errors);
+            }
+            var election = await _Cache.GetDataAsync($"election:{electionId}", async () =>
+                                        await _DbContext.Elections.Include(e => e.Options)
+                                                        .AsNoTracking()
+                                                        .FirstOrDefaultAsync(e => 
+                                                        e.Id == electionId 
+                                                        && e.InitiatorId == initiatorId)
+                                        );
+            // check whether the election exist
+            if(election == null)
+            {
+                Errors.Add("election", ["you did not initiated this election",
+                 "or it does not even exist"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.NotFound, errors:Errors);
+            }
+            
+            var option = election.Options.FirstOrDefault(e => e.Id == optionId);
+            // check whether election exists
+            if(option == null)
+            {
+                Errors.Add("option", ["option does not exist"]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.NotFound, errors:Errors);
+            }
+            // execute update
+            var numberOfrows = await _DbContext.Database.ExecuteSqlAsync($"""
+                                UPDATE options SET title = {updatedOption.Title}
+                                WHERE id = {optionId} ON CONFLICT (election_id, title) DO NOTHING;
+                             """);
+            // if no row is affected
+            if(numberOfrows < 1)
+            {
+                Errors.Add("option", ["Internal error occured.", "Or a conflict occurred."]);
+                return ServiceResult<OptionResponseDto?>.Fail(CrudResult.InternalError, errors:Errors);
+            }
+            option.Title = updatedOption.Title;
+            return  ServiceResult<OptionResponseDto?>.Ok(option.ToResponse());
+        }
     }
 }

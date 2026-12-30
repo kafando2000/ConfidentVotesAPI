@@ -6,88 +6,121 @@ using ConfidentVotesAPI.Models;
 using System.Reflection;
 using System.Text.Json;
 using ConfidentVotesAPI.Services;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace ConfidentVotesAPI.Controllers
 {
     [ApiController]
 
     //[Route("confidentvotesapi/[controller]")]
-    [Route("confidentvotes/api/{ElectionId: Guid}/options")]
+    [Route("confidentvotes/api/elections")]
     // the class must be public
     public class OptionsController : ControllerBase
     {   
         public required IOptionsHandler  _MyOptionsHandler ;
         // when the controller is create the only one instance of 
         // IProductsHandler will be used or reused
-        public OptionsController(IOptionsHandler OptionsHandler)
+        public OptionsController(IOptionsHandler optionsHandler)
         {
-            _MyOptionsHandler = OptionsHandler;
+            _MyOptionsHandler = optionsHandler;
         }
         /* ############### GET ############*/
-        [HttpGet]
         [Authorize]
-        public async Task<ActionResult<HashSet<OptionResponseDto>>> GetAll()
+        [HttpGet("{ElectionId:Guid}/options/{OptionId:Guid}")]
+        [EndpointSummary("get an option related to an election by id")]
+        [EndpointDescription(@"get an option given its id and the election id to which it is related.
+        Operation initiator must be logged-in and initiator of the current election specified by the 
+        election id.
+        ")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<OptionResponseDto>> GetbyId(Guid ElectionId, Guid OptionId)
         {
-            return Ok(await _MyOptionsHandler.GetOptionsAsync());
-        }
-        [HttpGet("{id:Guid}")]
-        [Authorize]
-        public async Task<ActionResult<OptionResponseDto>> GetbyId(Guid id)
-        {
-            var option = await _MyOptionsHandler.GetOptionByIdAsync(id);
-            return option != null ? Ok(option) : BadRequest(@$"Check your data, something is wrong. 
-            The likely cause is that
-            the provided id : {id} is not related to any option");
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
+            {
+                return BadRequest("this is not a user");
+            }
+            var result = await _MyOptionsHandler.GetByIdAsync(OutPut, ElectionId, OptionId);
+            return result.IsSuccess ? Ok(result.Data) : BadRequest(result.Errors);
             
         } 
          /* ############### POST ############*/
-        [HttpPost]
+        [HttpPost("{ElectionId:Guid}/options")]
         [Authorize]
-        public async Task<ActionResult<OptionResponseDto>> Create( [FromBody] OptionRequestDto newOption)
+        [EndpointSummary("add a new option related to an election")]
+        [EndpointDescription(@"add a new option, 
+        given the election id to which it is related.
+        Operation initiator must be logged-in and initiator of the current election specified by the 
+        election id.
+        ")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<OptionResponseDto>> Create(Guid ElectionId,
+          OptionRequestDto newOption)
         {
-            var createdOption = await _MyOptionsHandler.addOptionAsync(newOption);
-            if(createdOption == null)
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are :
-                    1. Id of Election: {newOption.ElectionId} is not related to any election
-                    2. A conflict of naming has surged if you tried to have two options with same title in the same election");
+                return BadRequest("this is not a user");
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = createdOption.Id}, 
-                       value:newOption);
+            var result = await _MyOptionsHandler.AddAsync(OutPut, ElectionId, newOption);
+            if(!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Accepted(result.Data);
         }
         /* ############### PUT ############*/
-        [HttpPut("{id:Guid}")] 
         [Authorize]
-        public async Task<ActionResult<OptionResponseDto>> Update(Guid id, OptionRequestDto updatedOption)
+        [HttpPut("{ElectionId:Guid}/options/{OptionId:Guid}")] 
+        [EndpointSummary("update an existing option related to an election by id")]
+        [EndpointDescription(@"update an existing option, 
+        given its id and the election id to which it is related.
+        Operation initiator must be logged-in and initiator of the current election specified by the 
+        election id.
+        ")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<OptionResponseDto>> Update(Guid ElectionId, 
+                                                            Guid OptionId, 
+                                                            OptionRequestDto updatedOption)
         {
-            var option = await _MyOptionsHandler.UpdateOptionAsync(id, updatedOption);
-            if( option == null)
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are :
-                    1. Id :{id} is not related to any option
-                    2. Id of Election: {updatedOption.ElectionId} is not related to any election
-                    3. A conflict of naming has surged if you tried to have two options with same title in the same election
-                    4. You are not the owner of the election");
+                return BadRequest("this is not a user");
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = option.Id}, 
-                       value:option);
+            var result = await _MyOptionsHandler.UpdateAsync(OutPut, ElectionId, OptionId, updatedOption);
+            if(!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Accepted(result.Data);
         }
 
         /* ############### DELETE ############*/
-        [HttpDelete("{id:Guid}")] 
         [Authorize]
-        public async Task<ActionResult<OptionResponseDto>> Delete(Guid id)
+        [HttpDelete("{ElectionId:Guid}/options/{OptionId:Guid}")] 
+        [EndpointSummary("delete an existing option related to an election by id")]
+        [EndpointDescription(@"delete an existing option, 
+        given its id and the election id to which it is related.
+        Operation initiator must be logged-in and initiator of the current election specified by the 
+        election id.")]
+        [ProducesResponseType(typeof(OptionResponseDto), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult> Delete(Guid ElectionId, Guid id)
         {
-            var isDeleted = await _MyOptionsHandler.RemoveOptionAsync(id);
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            if(! Guid.TryParse(userId, out Guid OutPut))
+            {
+                return BadRequest("couldn't user credentials");
+            }
+            var result = await _MyOptionsHandler.RemoveAsync(OutPut, ElectionId, id);
             
-            return isDeleted ? NoContent() : 
-                                        BadRequest(@$"Check your data, something is wrong. 
-                                        The likely cause is that
-                                        the provided id : {id} is not related to any option");
+            return result.IsSuccess ? Accepted() : 
+                                        BadRequest(result.Errors);
         }
     }
 }
