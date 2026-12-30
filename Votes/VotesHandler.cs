@@ -12,7 +12,7 @@ using ConfidentVotesAPI.Cache;
 namespace ConfidentVotesAPI.Services
 {
     /// <summary>
-    /// vote operations service
+    /// vote  service interface
     /// </summary>
     public interface IVotesHandler
     {
@@ -22,7 +22,7 @@ namespace ConfidentVotesAPI.Services
         /// <param name="userId"></param>
         /// <param name="electionId"></param>
         /// <param name="voterId"></param>
-        /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>  
+        /// <returns>Task of ServiceResult<VoteResponseDto?> containing the async operation</returns>  
         public Task<ServiceResult<VoteResponseDto?>> GetByIdAsync(Guid userId,
                                                          Guid electionId, Guid voterId);
         /// <summary>
@@ -32,7 +32,7 @@ namespace ConfidentVotesAPI.Services
         /// <param name="electionId"></param>
         /// <param name="voterId"></param>
         /// <param name="newVote"></param>
-        /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
+        /// <returns>Task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
         public  Task<ServiceResult<VoteResponseDto?>> AddAsync(Guid userId,
                                                 Guid electionId, Guid voterId, VoteRequestDto newVote);
         /// <summary>
@@ -42,7 +42,7 @@ namespace ConfidentVotesAPI.Services
         /// <param name="electionId"></param>
         /// <param name="voterId"></param>
         /// <param name="newVote"></param>
-        /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
+        /// <returns>Task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
         public  Task<ServiceResult<VoteResponseDto?>> AddOfficialAsync(Guid userId,
                                             Guid electionId, Guid voterId,
                                             VoteRequestDto newVote);
@@ -52,11 +52,11 @@ namespace ConfidentVotesAPI.Services
         /// <param name="userId"></param>
         /// <param name="electionId"></param>
         /// <param name="voterId"></param>
-        /// <returns>return a task of ServiceResult<VoteResponseDto?> containing the async operation</returns>
+        /// <returns>Task of ServiceResult containing the async operation</returns>
         public  Task<ServiceResult> RemoveAsync(Guid userId, Guid electionId, Guid voterId);
     }
     /// <summary>
-    /// vote operations implementation 
+    /// votes service implementation 
     /// </summary>
     public class VotesHandler : IVotesHandler
     {   
@@ -79,7 +79,7 @@ namespace ConfidentVotesAPI.Services
 
             // find voter and check their eligibility to get this info
             var voter = await _Cache.GetDataAsync($"election:{electionId}:voter:{voterId}",
-            async () => await _DbContext.Voters.AsNoTracking().FirstOrDefaultAsync(e => 
+            async () => await _DbContext.Voters.Include(e => e.Vote).AsNoTracking().FirstOrDefaultAsync(e => 
                                                                     e.Id == voterId 
                                                                     && e.ElectionId == electionId 
                                                                     && e.AppUserId == userId));
@@ -93,7 +93,7 @@ namespace ConfidentVotesAPI.Services
             }
             else
             {
-                if (!voter.HasVoted)
+                if (voter.Vote == null)
                 {
                     errors.Add("voter", ["you have not yet voted"]
                             );
@@ -102,11 +102,7 @@ namespace ConfidentVotesAPI.Services
                 
             }
             // if voter found and has voted, find his vote
-            var vote = await _Cache.GetDataAsync($"election:{electionId}:voter:{voterId}:vote",
-            async () => await _DbContext.Votes.AsNoTracking().FirstOrDefaultAsync(e => 
-            e.VoterId == voterId));
-          
-            return ServiceResult<VoteResponseDto?>.Ok(vote?.ToResponse());
+            return ServiceResult<VoteResponseDto?>.Ok(voter.Vote.ToResponse());
         }
 
         // add vote implementation
@@ -117,9 +113,10 @@ namespace ConfidentVotesAPI.Services
             Dictionary<string, List<string>> errors = new();
             var rowsNumber = 0;
 
-            /// find election from cache or db
+            // find election from cache or db
             var currentElection = await _Cache.GetDataAsync($"election:{electionId}",
-            async () => await _DbContext.Elections.AsNoTracking().FirstOrDefaultAsync(e => e.Id == electionId));
+            async () => await _DbContext.Elections.Include(e => e.Options)
+            .AsNoTracking().FirstOrDefaultAsync(e => e.Id == electionId));
 
             /// check if the given election exist
             if(currentElection == null)
@@ -131,42 +128,29 @@ namespace ConfidentVotesAPI.Services
             }
             else
             {   
-                /// election has not  started yet
+                // election has not  started yet
                 if(currentElection.ElectionStart > DateTimeOffset.Now)
                 {
                     errors.Add("election", ["You can't vote, election has not yet started"]);
                     return ServiceResult<VoteResponseDto?>.Fail(CrudResult.NotAllowed, errors: errors);
                 }
-                /// election ended
+                // election has ended
                 if (currentElection.ElectionEnd < DateTimeOffset.Now)
                 {
                     errors.Add("election",["You can't vote, election has ended"]);
                     return ServiceResult<VoteResponseDto?>.Fail(CrudResult.NotAllowed, errors: errors);
                 }
             }
-            // get current option and make user it is part of current election
-            var currentOption = await _Cache.GetDataAsync($"election:{electionId}:option:{newVote.OptionId}",
-            async () => await _DbContext.Options.AsNoTracking()
-                                        .FirstOrDefaultAsync(
-                                            e => e.Id == newVote.OptionId
-                                            && e.ElectionId == electionId));
-            // check whether aoption exist
-            if(currentOption == null)
+            // check that given option id is related to an option of the election
+            if(!currentElection.Options.Any(e => e.Id == newVote.OptionId ))
             {
                 errors.Add("option", ["bad option, can't find that option"]);
                 return ServiceResult<VoteResponseDto?>.Fail(CrudResult.NotFound, errors: errors);
             }
-            else
-            {
-                if(currentOption.ElectionId != electionId)
-                {
-                    errors.Add("option", ["bad option, option is not related to current election"]);
-                    return ServiceResult<VoteResponseDto?>.Fail(CrudResult.Bad, errors: errors);
-                }
-            }
+            
             // get voter
             var currentVoter = await _Cache.GetDataAsync($"election:{electionId}:voter:{voterId}",
-            async () => await _DbContext.Voters.AsNoTracking().FirstOrDefaultAsync(e =>
+            async () => await _DbContext.Voters.Include(e => e.Vote).AsNoTracking().FirstOrDefaultAsync(e =>
                                                                      e.Id == voterId &&
                                                                      e.AppUserId == userId &&
                                                                      e.ElectionId == electionId));
@@ -198,15 +182,16 @@ namespace ConfidentVotesAPI.Services
 
 
         // remove vote given voter id implementation
-        public async Task<ServiceResult> RemoveAsync(Guid userId, Guid electionId, Guid VoterId)
+        public async Task<ServiceResult> RemoveAsync(Guid userId, Guid electionId, Guid voterId)
         {  
             Dictionary<string, List<string>> errors = new();
 
             // get current voter 
-            var voter = _DbContext.Database.SqlQuery<Voter>($"""
-            SELECT * FROM voters WHERE id = {VoterId} AND 
-            election_id = {electionId} AND app_user_id = {userId};
-            """);
+            var voter = await _Cache.GetDataAsync($"election:{electionId}:voter:{voterId}",
+            async () => await _DbContext.Voters.Include(e => e.Vote).AsNoTracking().FirstOrDefaultAsync(e =>
+                                                                     e.Id == voterId &&
+                                                                     e.AppUserId == userId &&
+                                                                     e.ElectionId == electionId));
 
             // check if voter with those credentials does not exist
             if(voter == null)
@@ -219,7 +204,7 @@ namespace ConfidentVotesAPI.Services
             }
             // voter is found correct
             var rowsNumber = await _DbContext.Database.ExecuteSqlAsync($"""
-                DELETE FROM votes WHERE voter_id = {VoterId};
+                DELETE FROM votes WHERE voter_id = {voterId};
              """);
              // check how many rows where affected
             if (rowsNumber < 1)

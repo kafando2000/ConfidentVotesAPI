@@ -112,7 +112,7 @@ namespace ConfidentVotesAPI.Controllers
             }
             var result = await _MyVotesHandler.RemoveAsync(OutPut, ElectionId, VoterId);
             
-            return result.IsSuccess ? NoContent() : BadRequest(result.Errors);
+            return result.IsSuccess ? Accepted() : BadRequest(result.Errors);
         }
     }
 }
