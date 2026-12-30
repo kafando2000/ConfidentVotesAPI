@@ -8,6 +8,7 @@ namespace ConfidentVotesAPI.Models
         [Required]
         [GuidV7Required(ErrorMessage = "guid is not valid")]
         public  Guid Id {get; set;} = Guid.CreateVersion7();
+        // voter confidence in choose their option
         [Range(0.01, 1.0)]
         [Required]
         public double Confidence {get; set;} = 1.0; // 100% confident
@@ -23,6 +24,7 @@ namespace ConfidentVotesAPI.Models
         public  Guid OptionId {get; set;} = Guid.Empty;
         public Voter Voter {get;} = null!;
         public Option Option {get;} = null!;
+        // date of vote
         [Required]
         public  DateTimeOffset VotedOn{get; set;} = DateTimeOffset.UtcNow;
         public VoteResponseDto ToResponse()
