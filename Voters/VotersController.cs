@@ -31,7 +31,9 @@ namespace ConfidentVotesAPI.Controllers
         [Authorize]
         [HttpGet("{ElectionId:Guid}/voters")]
         [EndpointSummary("get voters given pagination parameters.")]
-        [EndpointDescription("get voters that belong to the current election. current operation initiator must be logged-in.")]
+        [EndpointDescription(@"get voters that belong to the current election. current 
+        operation initiator must be logged-in and
+        participant of the election")]
         [ProducesResponseType(typeof(HashSet<VoterResponseDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<HashSet<VoterResponseDto>>> GetByPagination(Guid ElectionId, int page = 1, int  length = 20)
@@ -55,21 +57,21 @@ namespace ConfidentVotesAPI.Controllers
         }
 
         [Authorize] 
-        [HttpGet("{ElectionId:Guid}/voters/{id:Guid}")]
+        [HttpGet("{ElectionId:Guid}/voters/{VoterId:Guid}")]
         [EndpointSummary("get a voter given their id and election id.")]
         [EndpointDescription(@"get a voter from an election, user must be logged-in,
-         he must also be part of the election or its initiator")]
+         he must also be part of the election")]
         [ProducesResponseType(typeof(VoterResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
 
-        public async Task<ActionResult<VoterResponseDto>> GetbyId(Guid ElectionId, Guid id)
+        public async Task<ActionResult<VoterResponseDto>> GetbyId(Guid ElectionId, Guid VoterId)
         {
             if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
                 return BadRequest("Can't parse user id");
             }
 
-            var result = await _MyVotersHandler.GetByIdAsync(OutPut, ElectionId, id);
+            var result = await _MyVotersHandler.GetByIdAsync(OutPut, ElectionId, VoterId);
             if (!result.IsSuccess)
             {
                 return BadRequest(result.Errors);

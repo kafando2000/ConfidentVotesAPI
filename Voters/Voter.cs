@@ -14,8 +14,6 @@ namespace ConfidentVotesAPI.Models
         [Range(0.5, double.MaxValue)]
         public double Weight{get; set;} = 1.0;
         [Required]
-        public bool HasVoted {get; set;} = false;
-        [Required]
         [GuidV7Required(ErrorMessage = "guid is not valid")]
         public  Guid ElectionId  {get; set;} = Guid.Empty;
         [Required]
