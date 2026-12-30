@@ -6,13 +6,17 @@ using System.Reflection;
 using System.Text.Json;
 using ConfidentVotesAPI.Services;
 using Microsoft.AspNetCore.Authorization;
+using MassTransit.Internals.ImTools;
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace ConfidentVotesAPI.Controllers
 {
     [ApiController]
 
     //[Route("confidentvotesapi/[controller]")]
-    [Route("confidential-votes/api/elections/{ElectionId:Guid}/voters")]
+    [Route("confidential-votes/api/elections")]
     // the class must be public
     public class VotersController : ControllerBase
     {   
@@ -24,70 +28,122 @@ namespace ConfidentVotesAPI.Controllers
             _MyVotersHandler = VotersHandler;
         }
         /* ############### GET ############*/
-        [HttpGet]
         [Authorize]
-        public async Task<ActionResult<HashSet<VoterResponseDto>>> GetAll()
+        [HttpGet("{ElectionId:Guid}/voters")]
+        [EndpointSummary("get voters given pagination parameters.")]
+        [EndpointDescription("get voters that belong to the current election. current operation initiator must be logged-in.")]
+        [ProducesResponseType(typeof(HashSet<VoterResponseDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<HashSet<VoterResponseDto>>> GetByPagination(Guid ElectionId, int page = 1, int  length = 20)
         {
-            return Ok(await _MyVotersHandler.GetVotersAsync());
+            var usedLength = int.Abs(length);
+            if(length > 40)
+            {
+                usedLength = 40;
+            }
+          
+            if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
+            {
+                return BadRequest("Can't parse user id");
+            }
+            var result = await _MyVotersHandler.GetByPaginationAsync(OutPut, ElectionId, usedLength, int.Abs(page));
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Ok(result.Data);
         }
-        [HttpGet("{id:Guid}")]
+
         [Authorize] 
-        public async Task<ActionResult<VoterResponseDto>> GetbyId(Guid id)
+        [HttpGet("{ElectionId:Guid}/voters/{id:Guid}")]
+        [EndpointSummary("get a voter given their id and election id.")]
+        [EndpointDescription(@"get a voter from an election, user must be logged-in,
+         he must also be part of the election or its initiator")]
+        [ProducesResponseType(typeof(VoterResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+
+        public async Task<ActionResult<VoterResponseDto>> GetbyId(Guid ElectionId, Guid id)
         {
-            var voter = await _MyVotersHandler.GetVoterByIdAsync(id);
-            return voter != null ? Ok(voter) : BadRequest(@$"Check your data, something is wrong. 
-            The likely cause is that
-            the provided id : {id} is not related to any voter");
+            if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
+            {
+                return BadRequest("Can't parse user id");
+            }
+
+            var result = await _MyVotersHandler.GetByIdAsync(OutPut, ElectionId, id);
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Ok(result.Data);
+            
             
         }
         
          /* ############### POST ############*/
-        [HttpPost] 
         [Authorize]
-        public async Task<ActionResult<VoterResponseDto>> Create( VoterRequestDto newVoter)
+        [HttpPost("{ElectionId:Guid}/voters")] 
+        [EndpointSummary("get a voter given their id and election id.")]
+        [EndpointDescription(@"get a voter from an election, 
+        this operation initiator must be logged-in,
+         he must also be the election initiator")]
+        [ProducesResponseType(typeof(VoterResponseDto), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoterResponseDto>> Create(Guid ElectionId, VoterRequestDto newVoter)
         {
-
-            var voter = await _MyVotersHandler.addVoterAsync(newVoter);
-            if(voter == null)
+            if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are :
-                    1. Id of Election: {newVoter.ElectionId} is not related to any election
-                    2. Id of User : {newVoter.AppUserId} is not related to any user");                
+                return BadRequest("Can't parse user id");
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = Guid.CreateVersion7()}, 
-                       value:newVoter);
+            var result = await _MyVotersHandler.AddAsync(OutPut, ElectionId, newVoter);
+            if(!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Accepted(result.Data);
         }
         /* ############### PUT ############*/
-        [HttpPut("{id:Guid}")] 
         [Authorize]
-        public async Task<ActionResult<VoterResponseDto>> Update(Guid id, VoterRequestDto updatedVoter)
+        [HttpPut("{ElectionId:Guid}/voters/{id:Guid}")]
+        [EndpointSummary("Update an existing voter")]
+        [EndpointDescription(@"update an existing voter from an election,
+         this operation initiator must be logged-in and be the election initiator")]
+        [ProducesResponseType(typeof(VoterResponseDto), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)] 
+        public async Task<ActionResult<VoterResponseDto>> Update(Guid ElectionId, Guid id, VoterRequestDto updatedVoter)
         {
-           
-            var voter = await _MyVotersHandler.UpdateVoterAsync(id, updatedVoter);
-            if(voter == null)
+            if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
             {
-                return BadRequest($@"Something is wrong :
-                The likely causes are:
-                    1. Id : {id} is not related to any voter
-                    2. Id of User : {updatedVoter.AppUserId} is not related to any user");  
+                return BadRequest("Can't parse user id");
             }
-            return AcceptedAtAction(actionName:nameof(GetbyId), 
-                       routeValues: new {id = voter.Id}, 
-                       value:updatedVoter);
+
+            var result = await _MyVotersHandler.UpdateAsync(OutPut, ElectionId, id, updatedVoter);
+            if(!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);  
+            }
+            return Accepted(result.Data);
         }
 
         /* ############### DELETE ############*/
-        [HttpDelete("{id:Guid}")] 
         [Authorize]
-        public async Task<ActionResult<VoterResponseDto>> Delete(Guid id)
+        [HttpDelete("{ElectionId:Guid}/voters/{id:Guid}")] 
+        [EndpointSummary("delete an existing voter")]
+        [EndpointDescription(@"delete an existing voter from an election, 
+        this operation initiator must be logged-in and be the election initiator")]
+        [ProducesResponseType(typeof(AcceptedResult), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(BadRequestResult), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<VoterResponseDto>> Delete(Guid ElectionId, Guid id)
         {
-            var isDeleted = await _MyVotersHandler.RemoveVoterAsync(id);
-            return isDeleted ? NoContent() : 
-                                        BadRequest(@$"Check your data, something is wrong. 
-                                        The likely cause is that
-                                        the provided id : {id} is not related to any voter");
+            if(Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Jti), out Guid OutPut))
+            {
+                return BadRequest("Can't parse user id");
+            }
+            var result = await _MyVotersHandler.RemoveAsync(OutPut, ElectionId, id);
+            if (!result.IsSuccess)
+            {
+                return BadRequest(result.Errors);
+            }
+            return Accepted();
         }
     }
 }
